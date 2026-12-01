@@ -1982,6 +1982,7 @@ class _TenantDetailScreenState extends State<TenantDetailScreen> {
   Future<void> _openTenantErp() async {
     final accessReasonController = TextEditingController();
     final ticketController = TextEditingController();
+    final otpController = TextEditingController();
     final approved = await showDialog<bool>(
       context: context,
       builder: (dialogContext) => AlertDialog(
@@ -1992,7 +1993,7 @@ class _TenantDetailScreenState extends State<TenantDetailScreen> {
             mainAxisSize: MainAxisSize.min,
             children: [
               const Text(
-                'This creates a short-lived, fully audited platform administration session for this tenant.',
+                'Tenant owner approval is required. Ask for a single-use OTP, or ask the owner to open a temporary support window in ERP > Account > MAWA Support access. All sessions are audited.',
               ),
               const SizedBox(height: 16),
               TextField(
@@ -2009,6 +2010,16 @@ class _TenantDetailScreenState extends State<TenantDetailScreen> {
                 controller: ticketController,
                 decoration: const InputDecoration(
                   labelText: 'Ticket/reference (optional)',
+                ),
+              ),
+              const SizedBox(height: 12),
+              TextField(
+                controller: otpController,
+                keyboardType: TextInputType.number,
+                maxLength: 8,
+                decoration: const InputDecoration(
+                  labelText: 'Tenant-issued OTP (leave empty if support window is open)',
+                  helperText: 'An OTP expires after 10 minutes and can only be used once.',
                 ),
               ),
             ],
@@ -2040,6 +2051,7 @@ class _TenantDetailScreenState extends State<TenantDetailScreen> {
     try {
       final handoff = await _tenantService.openTenantErp(
         _tenant.id,
+        supportOtp: otpController.text.trim().isEmpty ? null : otpController.text.trim(),
         accessReason: accessReasonController.text.trim(),
         ticketReference: ticketController.text.trim().isEmpty
             ? null
