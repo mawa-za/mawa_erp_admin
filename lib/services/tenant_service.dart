@@ -254,6 +254,7 @@ class TenantService {
     String redirectPath = '/home',
     required String accessReason,
     String? ticketReference,
+    String? supportOtp,
   }) async {
     final response = await _client.post(
       Uri.parse('${AppConfig.apiBaseUrl}/tenant/$tenantId/open-erp'),
@@ -262,6 +263,7 @@ class TenantService {
         'redirectPath': redirectPath,
         'accessReason': accessReason,
         'ticketReference': ticketReference,
+        'supportOtp': supportOtp?.trim().isEmpty == true ? null : supportOtp?.trim(),
       }),
     );
 
