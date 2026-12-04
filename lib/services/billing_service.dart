@@ -10,6 +10,26 @@ class BillingService {
 
   Map<String, String> get _jsonHeaders => const {'Content-Type': 'application/json', 'Accept': 'application/json'};
 
+  Uri _recurringUri(String tenant, {bool run = false}) => Uri.parse('${AppConfig.apiBaseUrl}/billing/tenants/${Uri.encodeComponent(tenant)}/recurring-billing${run ? '/run' : ''}');
+
+  Future<Map<String, dynamic>> recurringState(String tenant) async {
+    final response = await _http.get(_recurringUri(tenant));
+    _ensureSuccess(response.statusCode, response.body);
+    return _map(response.body);
+  }
+
+  Future<Map<String, dynamic>> configureRecurring(String tenant, Map<String, dynamic> body) async {
+    final response = await _http.put(_recurringUri(tenant), headers: _jsonHeaders, body: jsonEncode(body));
+    _ensureSuccess(response.statusCode, response.body);
+    return _map(response.body);
+  }
+
+  Future<Map<String, dynamic>> runRecurring(String tenant) async {
+    final response = await _http.post(_recurringUri(tenant, run: true), headers: _jsonHeaders);
+    _ensureSuccess(response.statusCode, response.body);
+    return _map(response.body);
+  }
+
   Future<BillingDashboardSummary> dashboard() async {
     final response = await _http.get(Uri.parse('${AppConfig.apiBaseUrl}/billing/dashboard'));
     _ensureSuccess(response.statusCode, response.body);

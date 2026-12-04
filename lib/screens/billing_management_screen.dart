@@ -342,6 +342,8 @@ class _BillingManagementScreenState extends State<BillingManagementScreen> {
                     ),
                   ],
                 ),
+                if (subscription != null && subscription.status == 'ACTIVE')
+                  OutlinedButton.icon(onPressed: _showRecurringDialog, icon: const Icon(Icons.repeat), label: const Text('Recurring billing')),
                 const Divider(),
                 if (subscription == null)
                   const Text('No billing subscription has been assigned to this tenant.')
@@ -1229,6 +1231,63 @@ class _BillingManagementScreenState extends State<BillingManagementScreen> {
         ),
       ),
     );
+  }
+
+  Future<void> _showRecurringDialog() async {
+    final tenant = _selectedTenantId;
+    if (tenant == null) return;
+    Map<String, dynamic> state;
+    try { state = await _billing.recurringState(tenant); }
+    catch (error) { _showError(error); return; }
+    if (!mounted) return;
+    final enabled = state['enabled'] == true;
+    DateTime start = _parseDate(state['periodStart']?.toString()) ?? DateTime.now();
+    final days = TextEditingController(text: '${state['paymentDays'] ?? 30}');
+    bool busy = false;
+    try {
+      await showDialog<void>(context: context, barrierDismissible: false, builder: (dialogContext) => StatefulBuilder(
+        builder: (context, update) => AlertDialog(
+          title: const Text('Recurring billing'),
+          content: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Text(enabled ? 'Enabled' : 'Paused / not enabled'),
+            Text('Next billing: ${state['nextBillingDate'] ?? 'Not set'}'),
+            const Text('Monthly / annual, in arrears. Draft invoices only. Run due period manually.'),
+            if (!enabled) ...[
+              OutlinedButton(onPressed: busy ? null : () async {
+                final picked = await showDatePicker(context: context, initialDate: start, firstDate: DateTime(2000), lastDate: DateTime(2100));
+                if (picked != null) update(() => start = picked);
+              }, child: Text('First period start: ${_date(start)}')),
+              TextField(controller: days, enabled: !busy, keyboardType: TextInputType.number, decoration: const InputDecoration(labelText: 'Payment days (0–365)')),
+            ],
+          ]),
+          actions: [
+            TextButton(onPressed: busy ? null : () => Navigator.pop(dialogContext), child: const Text('Close')),
+            if (enabled) TextButton(onPressed: busy ? null : () async {
+              update(() => busy = true);
+              try {
+                final result = await _billing.runRecurring(tenant);
+                if (!mounted || !dialogContext.mounted) return;
+                Navigator.pop(dialogContext);
+                _refreshTenant(); _refreshInvoices(); _refreshAudit();
+                ScaffoldMessenger.of(this.context).showSnackBar(SnackBar(content: Text('Billing run: ${result['status']}')));
+              } catch (error) { if (mounted && dialogContext.mounted) { _showError(error); update(() => busy = false); } }
+            }, child: const Text('Run due period')),
+            FilledButton(onPressed: busy ? null : () async {
+              final paymentDays = int.tryParse(days.text.trim());
+              if (!enabled && (paymentDays == null || paymentDays < 0 || paymentDays > 365)) {
+                _showError('Enter payment days between 0 and 365'); return;
+              }
+              update(() => busy = true);
+              try {
+                await _billing.configureRecurring(tenant, {'enabled': !enabled, if (!enabled) 'firstPeriodStart': _date(start), if (!enabled) 'paymentDays': paymentDays});
+                if (!mounted || !dialogContext.mounted) return;
+                Navigator.pop(dialogContext); _refreshTenant(); _refreshAudit();
+              } catch (error) { if (mounted && dialogContext.mounted) { _showError(error); update(() => busy = false); } }
+            }, child: Text(enabled ? 'Pause' : 'Enable')),
+          ],
+        ),
+      ));
+    } finally { days.dispose(); }
   }
 
   Future<void> _showSubscriptionDialog(BillingSubscription? current) async {
